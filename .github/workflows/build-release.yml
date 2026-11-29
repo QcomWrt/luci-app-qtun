@@ -91,25 +91,33 @@ jobs:
 
       - name: Setup SDK
         run: |
-          set -e
+          MIRRORS=(
+            "https://downloads.openwrt.org/releases/${OWRT_VER}/targets/${{ matrix.target }}/"
+            "https://mirror-03.infra.openwrt.org/releases/${OWRT_VER}/targets/${{ matrix.target }}/"
+            "https://archive.openwrt.org/releases/${OWRT_VER}/targets/${{ matrix.target }}/"
+          )
 
-          BASE_URL="https://downloads.openwrt.org/releases/${OWRT_VER}/targets/${{ matrix.target }}/"
+          SUCCESS=0
+          for BASE_URL in "${MIRRORS[@]}"; do
+            echo "Checking mirror: $BASE_URL"
+            SDK_FILE="$(curl -fsSL --retry 3 --retry-delay 5 "$BASE_URL" | grep -oE 'openwrt-sdk-[^"]+Linux-x86_64\.tar\.(xz|zst)' | sort -u | head -n1 || true)"
 
-          SDK_FILE="$(curl -fsSL "$BASE_URL" | \
-            grep -oE 'openwrt-sdk-[^"]+Linux-x86_64\.tar\.(xz|zst)' | \
-            sort -u | head -n1)"
+            if [ -n "$SDK_FILE" ]; then
+              SDK_URL="${BASE_URL}${SDK_FILE}"
+              echo "Downloading SDK: $SDK_URL"
 
-          if [ -z "$SDK_FILE" ]; then
-            echo "SDK file not found in $BASE_URL"
+              if wget --tries=10 --waitretry=10 --retry-connrefused --retry-on-http-error=429,500,502,503,504 -O sdk.tar "$SDK_URL"; then
+                SUCCESS=1
+                break
+              fi
+            fi
+            echo "Mirror failed, trying next mirror..."
+          done
+
+          if [ "$SUCCESS" -ne 1 ]; then
+            echo "Failed to download SDK from all mirrors."
             exit 1
           fi
-
-          SDK_URL="${BASE_URL}${SDK_FILE}"
-
-          echo "Downloading SDK:"
-          echo "$SDK_URL"
-
-          wget -O sdk.tar "$SDK_URL"
 
           mkdir sdk
 
@@ -118,10 +126,7 @@ jobs:
               tar -xf sdk.tar -C sdk --strip-components=1
               ;;
             *.tar.zst)
-              tar --use-compress-program=unzstd \
-                -xf sdk.tar \
-                -C sdk \
-                --strip-components=1
+              tar --use-compress-program=unzstd -xf sdk.tar -C sdk --strip-components=1
               ;;
             *)
               echo "Unsupported SDK archive: $SDK_FILE"
@@ -129,8 +134,9 @@ jobs:
               ;;
           esac
 
-          cd sdk
+          rm -f sdk.tar
 
+          cd sdk
           ./scripts/feeds update -a
           ./scripts/feeds install -a
 
@@ -286,25 +292,33 @@ jobs:
 
       - name: Setup SDK
         run: |
-          set -e
+          MIRRORS=(
+            "https://downloads.openwrt.org/releases/${OWRT_VER}/targets/${{ matrix.target }}/"
+            "https://mirror-03.infra.openwrt.org/releases/${OWRT_VER}/targets/${{ matrix.target }}/"
+            "https://archive.openwrt.org/releases/${OWRT_VER}/targets/${{ matrix.target }}/"
+          )
 
-          BASE_URL="https://downloads.openwrt.org/releases/${OWRT_VER}/targets/${{ matrix.target }}/"
+          SUCCESS=0
+          for BASE_URL in "${MIRRORS[@]}"; do
+            echo "Checking mirror: $BASE_URL"
+            SDK_FILE="$(curl -fsSL --retry 3 --retry-delay 5 "$BASE_URL" | grep -oE 'openwrt-sdk-[^"]+Linux-x86_64\.tar\.(xz|zst)' | sort -u | head -n1 || true)"
 
-          SDK_FILE="$(curl -fsSL "$BASE_URL" | \
-            grep -oE 'openwrt-sdk-[^"]+Linux-x86_64\.tar\.(xz|zst)' | \
-            sort -u | head -n1)"
+            if [ -n "$SDK_FILE" ]; then
+              SDK_URL="${BASE_URL}${SDK_FILE}"
+              echo "Downloading SDK: $SDK_URL"
 
-          if [ -z "$SDK_FILE" ]; then
-            echo "SDK file not found in $BASE_URL"
+              if wget --tries=10 --waitretry=10 --retry-connrefused --retry-on-http-error=429,500,502,503,504 -O sdk.tar "$SDK_URL"; then
+                SUCCESS=1
+                break
+              fi
+            fi
+            echo "Mirror failed, trying next mirror..."
+          done
+
+          if [ "$SUCCESS" -ne 1 ]; then
+            echo "Failed to download SDK from all mirrors."
             exit 1
           fi
-
-          SDK_URL="${BASE_URL}${SDK_FILE}"
-
-          echo "Downloading SDK:"
-          echo "$SDK_URL"
-
-          wget -O sdk.tar "$SDK_URL"
 
           mkdir sdk
 
@@ -313,10 +327,7 @@ jobs:
               tar -xf sdk.tar -C sdk --strip-components=1
               ;;
             *.tar.zst)
-              tar --use-compress-program=unzstd \
-                -xf sdk.tar \
-                -C sdk \
-                --strip-components=1
+              tar --use-compress-program=unzstd -xf sdk.tar -C sdk --strip-components=1
               ;;
             *)
               echo "Unsupported SDK archive: $SDK_FILE"
@@ -324,8 +335,9 @@ jobs:
               ;;
           esac
 
-          cd sdk
+          rm -f sdk.tar
 
+          cd sdk
           ./scripts/feeds update -a
           ./scripts/feeds install -a
 
