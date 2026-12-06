@@ -30,6 +30,7 @@
             <select id="mode" onchange="toggleBackendOption(); saveSettings();" style="width:100%; margin-top:5px;">
                 <option value="zivpn">ZiVPN</option>
                 <option value="q-ssh">Q SSH</option>
+                <option value="slowdns">SlowDNS</option>
                 <option value="clash">Clash</option>
             </select>
 
@@ -43,6 +44,16 @@
                     <option value="ssh_proxy_payload">Proxy + Payload</option>
                     <option value="ssl_sni">SSL / SNI</option>
                     <option value="ssl_payload">SSL + Payload (WebSocket)</option>
+                </select>
+            </div>
+
+            <!-- KHUSUS SLOWDNS PROTOCOL MODE -->
+            <div id="slowdns-mode-field" style="margin-top:10px; display:none;">
+                <label>SlowDNS Protocol:</label>
+                <select id="slowdns-mode" onchange="saveSettings()" style="width:100%; margin-top:5px;">
+                    <option value="qssh">Q-SSH</option>
+                    <option value="vmess">VMess</option>
+                    <option value="vless">VLESS</option>
                 </select>
             </div>
 
@@ -208,23 +219,23 @@ function toggleBackendOption() {
     let mode = document.getElementById("mode").value;
     let backendField = document.getElementById("backend-option-field");
     let qsshInjectField = document.getElementById("qssh-inject-field");
+    let slowdnsField = document.getElementById("slowdns-mode-field");
     
     // TAMPILKAN field Inject Mode HANYA jika mode utama adalah q-ssh
-    if (mode === "q-ssh") {
-        qsshInjectField.style.display = "block";
-    } else {
-        qsshInjectField.style.display = "none";
-    }
+    qsshInjectField.style.display = (mode === "q-ssh") ? "block" : "none";
 
-    // SEMBUNYIKAN dropdown backend jika mode adalah zivpn, clash, atau q-ssh
-    if (mode === "zivpn" || mode === "clash" || mode === "q-ssh") {
+    // TAMPILKAN field SlowDNS Protocol HANYA jika mode utama adalah slowdns
+    slowdnsField.style.display = (mode === "slowdns") ? "block" : "none";
+
+    // SEMBUNYIKAN dropdown backend jika mode adalah zivpn, clash, q-ssh, atau slowdns
+    if (mode === "zivpn" || mode === "clash" || mode === "q-ssh" || mode === "slowdns") {
         backendField.style.display = "none";
     } else {
         backendField.style.display = "block";
     }
 }
 
-/* SAVE MODE + ENABLED + BACKEND + QSSH INJECT MODE */
+/* SAVE MODE + ENABLED + BACKEND + QSSH INJECT MODE + SLOWDNS MODE */
 function saveSettings() {
     let modeSelect = document.getElementById("mode");
 
@@ -237,12 +248,14 @@ function saveSettings() {
     let enabled = document.getElementById("autostart").checked ? "1" : "0";
     let backend = document.getElementById("backend").value;
     let qsshInjectMode = document.getElementById("qssh-inject-mode").value;
+    let slowdnsMode = document.getElementById("slowdns-mode").value;
 
     XHR.post('<%=luci.dispatcher.build_url("admin/services/qtun/set_config")%>', {
         mode: mode,
         enabled: enabled,
         backend: backend,
-        qssh_inject_mode: qsshInjectMode
+        qssh_inject_mode: qsshInjectMode,
+        slowdns_mode: slowdnsMode
     }, function(x) {});
 }
 
@@ -334,6 +347,11 @@ function fetchData() {
                 document.getElementById("qssh-inject-mode").value = data.qssh_inject_mode;
             }
 
+            /* SYNC SLOWDNS MODE */
+            if (data.slowdns_mode) {
+                document.getElementById("slowdns-mode").value = data.slowdns_mode;
+            }
+
             let enabled = (data.enabled == "1");
             document.getElementById("autostart").checked = enabled;
 
@@ -389,9 +407,10 @@ function fetchData() {
 
             let modeSelect = document.getElementById("mode");
             let qsshInjectSelect = document.getElementById("qssh-inject-mode");
+            let slowdnsSelect = document.getElementById("slowdns-mode");
 
             if (data.running || coreActionState === "starting" || coreActionState === "stopping") {
-                /* LOCK MODE & QSSH INJECT SELECTOR */
+                /* LOCK MODE, QSSH INJECT & SLOWDNS SELECTOR */
                 modeSelect.disabled = true;
                 modeSelect.style.opacity = "0.7";
                 modeSelect.style.cursor = "not-allowed";
@@ -399,8 +418,12 @@ function fetchData() {
                 qsshInjectSelect.disabled = true;
                 qsshInjectSelect.style.opacity = "0.7";
                 qsshInjectSelect.style.cursor = "not-allowed";
+
+                slowdnsSelect.disabled = true;
+                slowdnsSelect.style.opacity = "0.7";
+                slowdnsSelect.style.cursor = "not-allowed";
             } else {
-                /* UNLOCK MODE & QSSH INJECT SELECTOR */
+                /* UNLOCK MODE, QSSH INJECT & SLOWDNS SELECTOR */
                 modeSelect.disabled = false;
                 modeSelect.style.opacity = "1";
                 modeSelect.style.cursor = "pointer";
@@ -408,6 +431,10 @@ function fetchData() {
                 qsshInjectSelect.disabled = false;
                 qsshInjectSelect.style.opacity = "1";
                 qsshInjectSelect.style.cursor = "pointer";
+
+                slowdnsSelect.disabled = false;
+                slowdnsSelect.style.opacity = "1";
+                slowdnsSelect.style.cursor = "pointer";
             }
 
             /* =========================

@@ -7,6 +7,7 @@ set -u
 CLASH_PORT="7892"
 DNS_PORT="1053"
 QLOAD_PORT="7777"
+SLOWDNS_PORT="7000"
 
 CLASH_ACTIVE_CFG="/etc/qtun/config/clash/active/config.yaml"
 BACKEND_CLASH_CFG="/etc/qtun/config/backend/clash/config.yaml"
@@ -64,13 +65,13 @@ flush_chains() {
 
 delete_hooks() {
     iptables -t nat -D OUTPUT -p tcp -j $QTUN_CHAIN 2>/dev/null
-    iptables -t nat -D PREROUTING -i br-lan -p tcp -j $QTUN_CHAIN 2>/dev/null
+    iptables -t nat -D PREROUTING -p tcp -j $QTUN_CHAIN 2>/dev/null
 
     iptables -t nat -D OUTPUT -p udp --dport 53 -j $QTUN_DNS_CHAIN 2>/dev/null
     iptables -t nat -D OUTPUT -p tcp --dport 53 -j $QTUN_DNS_CHAIN 2>/dev/null
 
-    iptables -t nat -D PREROUTING -i br-lan -p udp --dport 53 -j $QTUN_DNS_CHAIN 2>/dev/null
-    iptables -t nat -D PREROUTING -i br-lan -p tcp --dport 53 -j $QTUN_DNS_CHAIN 2>/dev/null
+    iptables -t nat -D PREROUTING -p udp --dport 53 -j $QTUN_DNS_CHAIN 2>/dev/null
+    iptables -t nat -D PREROUTING -p tcp --dport 53 -j $QTUN_DNS_CHAIN 2>/dev/null
 }
 
 destroy_chains() {
@@ -91,10 +92,6 @@ apply_bypass_rules() {
 
     # Dynamic Bypass Server IP berdasarkan mode aktif
     case "$MODE" in
-        # =========================================================
-        # PERBAIKAN UTAMA: BYPASS IP VPS UNTUK MODE Q-SSH
-        # Ekstraksi IP endpoint langsung menggunakan core binary
-        # =========================================================
         q-ssh)
             if [ -x "/etc/qtun/core/Q-SSH-WORKER" ] && [ -f "/etc/qtun/config/q-ssh/config.json" ]; then
                 # 1. Bypass IP VPS/Endpoint Asli
@@ -104,11 +101,22 @@ apply_bypass_rules() {
                     iptables -t nat -A $QTUN_CHAIN -d "$SERVER_IP" -j RETURN
                 fi
 
-                # 2. BACA DAN BYPASS IP PROXY/BUG DARI CONFIG JSON (KUNCI ANTI LOG LINGLUNG)
+                # 2. Bypass IP Proxy/Bug dari config JSON
                 PROXY_IP=$(jsonfilter -i "/etc/qtun/config/q-ssh/config.json" -e '@.proxy.host' 2>/dev/null)
                 if [ -n "$PROXY_IP" ] && [ "$PROXY_IP" != "127.0.0.1" ]; then
                     log "Menambahkan bypass IP Proxy Bug Q-SSH: $PROXY_IP"
                     iptables -t nat -A $QTUN_CHAIN -d "$PROXY_IP" -j RETURN
+                fi
+            fi
+            ;;
+        slowdns)
+            if [ -f "/tmp/qtun/slowdns.json" ]; then
+                RESOLVER_RAW=$(jsonfilter -i "/tmp/qtun/slowdns.json" -e '@.resolver' 2>/dev/null)
+                RESOLVER_IP=$(echo "$RESOLVER_RAW" | cut -d':' -f1)
+                if [ -n "$RESOLVER_IP" ] && [ "$RESOLVER_IP" != "127.0.0.1" ] && [ "$RESOLVER_IP" != "auto" ]; then
+                    log "Menambahkan bypass DNS Resolver SlowDNS: $RESOLVER_IP"
+                    iptables -t nat -A $QTUN_CHAIN -d "$RESOLVER_IP" -j RETURN
+                    iptables -t nat -A $QTUN_DNS_CHAIN -d "$RESOLVER_IP" -j RETURN
                 fi
             fi
             ;;
@@ -156,8 +164,9 @@ apply_bypass_rules() {
     iptables -t nat -A $QTUN_CHAIN -p tcp --dport "$CLASH_PORT" -j RETURN
     iptables -t nat -A $QTUN_CHAIN -p tcp --dport 9090 -j RETURN
     iptables -t nat -A $QTUN_CHAIN -p tcp --dport "$DNS_PORT" -j RETURN
+    iptables -t nat -A $QTUN_CHAIN -p tcp --dport "$SLOWDNS_PORT" -j RETURN
     
-    # KUNCI MULTI-WORKER: Bypass gerbang utama q-load aggregator port 7777
+    # Bypass gerbang utama q-load aggregator port 7777
     iptables -t nat -A $QTUN_CHAIN -p tcp --dport "$QLOAD_PORT" -j RETURN
 
     # Bypass seluruh jangkauan port internal workers (1080 - 1087)
@@ -174,19 +183,14 @@ apply_redirect_rules() {
 }
 
 apply_hooks() {
-    # Tangkap traffic dari router internal
     iptables -t nat -A OUTPUT -p tcp -j $QTUN_CHAIN
+    iptables -t nat -A PREROUTING -p tcp -j $QTUN_CHAIN
 
-    # Tangkap traffic dari client hotspot / LAN (br-lan)
-    iptables -t nat -A PREROUTING -i br-lan -p tcp -j $QTUN_CHAIN
-
-    # Tangkap DNS dari router local
     iptables -t nat -A OUTPUT -p udp --dport 53 -j $QTUN_DNS_CHAIN
     iptables -t nat -A OUTPUT -p tcp --dport 53 -j $QTUN_DNS_CHAIN
 
-    # Tangkap DNS dari client hotspot / LAN
-    iptables -t nat -A PREROUTING -i br-lan -p udp --dport 53 -j $QTUN_DNS_CHAIN
-    iptables -t nat -A PREROUTING -i br-lan -p tcp --dport 53 -j $QTUN_DNS_CHAIN
+    iptables -t nat -A PREROUTING -p udp --dport 53 -j $QTUN_DNS_CHAIN
+    iptables -t nat -A PREROUTING -p tcp --dport 53 -j $QTUN_DNS_CHAIN
 }
 
 start_routing() {

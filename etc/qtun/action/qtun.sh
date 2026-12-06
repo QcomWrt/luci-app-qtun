@@ -90,7 +90,6 @@ status_backend() {
 # START MODE (MANUAL START)
 # =========================================================
 start_mode() {
-    # LOG FORMAT: Initializing QTUN mode "q-ssh"
     log "Initializing QTUN mode \"${MODE:-none}\""
 
     case "$MODE" in
@@ -99,6 +98,9 @@ start_mode() {
             ;;
         q-ssh)
             /etc/qtun/action/q-ssh.sh start || exit 1
+            ;;
+        slowdns)
+            /etc/qtun/action/slowdns.sh start || exit 1
             ;;
         clash)
             /etc/qtun/action/clash.sh start || exit 1
@@ -127,8 +129,8 @@ start_mode() {
     /etc/qtun/action/routing.sh start
 
     case "$MODE" in
-        clash|q-ssh)
-            log "Watchdog skipped for clash mode"
+        clash|q-ssh|slowdns)
+            log "Watchdog skipped for $MODE mode"
             ;;
         *)
             start_watchdog
@@ -159,9 +161,7 @@ stop_mode() {
 
     stop_backend
 
-    # =========================================================
-    # PERBAIKAN UTAMA: HANYA HENTIKAN CORE YANG SEDANG AKTIF
-    # =========================================================
+    # Hentikan core yang sedang aktif
     if [ -n "$MODE" ] && [ -x "/etc/qtun/action/$MODE.sh" ]; then
         /etc/qtun/action/"$MODE.sh" stop
     fi
@@ -197,6 +197,9 @@ status_mode() {
             ;;
         q-ssh)
             [ -x /etc/qtun/action/q-ssh.sh ] && /etc/qtun/action/q-ssh.sh status
+            ;;
+        slowdns)
+            [ -x /etc/qtun/action/slowdns.sh ] && /etc/qtun/action/slowdns.sh status
             ;;
         clash)
             [ -x /etc/qtun/action/clash.sh ] && /etc/qtun/action/clash.sh status

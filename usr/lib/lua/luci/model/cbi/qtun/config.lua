@@ -19,6 +19,7 @@ s.addremove = false
 -- Dropdown Mode
 mode = s:option(ListValue, "mode_selector", "Config Mode")
 mode:value("q-ssh", "Q-SSH (Injector)")
+mode:value("slowdns", "SlowDNS (q-slows)")
 mode:value("clash", "Clash / Mihomo")
 mode:value("zivpn", "ZiVPN (UDP)")
 
@@ -31,6 +32,7 @@ function mode.write() return end
 
 -- Memuat sub-module aktif (ssh.lua telah dibuang)
 dofile("/usr/lib/lua/luci/model/cbi/qtun/q-ssh.lua")(s, mode)
+dofile("/usr/lib/lua/luci/model/cbi/qtun/slowdns.lua")(s, mode)
 dofile("/usr/lib/lua/luci/model/cbi/qtun/mihomo.lua")(s, mode)
 dofile("/usr/lib/lua/luci/model/cbi/qtun/zivpn.lua")(s, mode)
 

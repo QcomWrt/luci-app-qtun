@@ -80,6 +80,7 @@ function action_status()
     local enabled = uci:get("qtun", "main", "enabled") or "0"
     local backend = uci:get("qtun", "main", "backend") or "clash"
     local qssh_inject_mode = uci:get("qtun", "main", "qssh_inject_mode") or "ssl_payload"
+    local slowdns_mode = uci:get("qtun", "main", "slowdns_mode") or "qssh"
 
     local clash_profile = uci:get("qtun", "clash", "profile") or ""
     local clash_profiles = list_clash_profiles()
@@ -91,10 +92,17 @@ function action_status()
     local running = false
 
     -- =========================================================
-    -- DETEKSI STATUS MENYALA UNTUK MODE Q-SSH
+    -- DETEKSI STATUS MENYALA PER MODE
     -- =========================================================
     if mode == "q-ssh" then
         running = (sys.call("pgrep Q-SSH-WORKER >/dev/null") == 0) and (sys.call("pgrep q-load >/dev/null") == 0)
+    elseif mode == "slowdns" then
+        local sd_up = (sys.call("pgrep q-slows >/dev/null") == 0)
+        if slowdns_mode == "qssh" then
+            running = sd_up and (sys.call("pgrep Q-SSH-WORKER >/dev/null") == 0)
+        else
+            running = sd_up and (sys.call("pgrep xray >/dev/null") == 0)
+        end
     elseif mode == "zivpn" then
         running = (sys.call("pgrep zivpn >/dev/null") == 0) or (sys.call("pgrep mihomo >/dev/null") == 0)
     elseif mode == "clash" then
@@ -115,6 +123,15 @@ function action_status()
     if mode == "q-ssh" then
         log = sys.exec("tail -n 30 /etc/qtun/run/q-ssh.log 2>/dev/null")
         if log == "" then log = sys.exec("tail -n 30 /etc/qtun/run/q-load.log 2>/dev/null") end
+    elseif mode == "slowdns" then
+        log = sys.exec("tail -n 30 /etc/qtun/run/slowdns.log 2>/dev/null")
+        if log == "" then
+            if slowdns_mode == "qssh" then
+                log = sys.exec("tail -n 30 /etc/qtun/run/q-ssh.log 2>/dev/null")
+            else
+                log = sys.exec("tail -n 30 /etc/qtun/run/xray.log 2>/dev/null")
+            end
+        end
     elseif mode == "zivpn" then
         log = sys.exec("tail -n 30 /etc/qtun/run/zivpn.log 2>/dev/null")
         if log == "" then log = sys.exec("tail -n 30 /etc/qtun/run/clash.log 2>/dev/null") end
@@ -132,6 +149,7 @@ function action_status()
         mode = mode,
         backend = backend,
         qssh_inject_mode = qssh_inject_mode,
+        slowdns_mode = slowdns_mode,
         enabled = enabled,
         clash_profile = clash_profile,
         clash_profiles = clash_profiles,
@@ -178,7 +196,7 @@ function action_restart()
     })
 end
 
--- SAVE CONFIG (Dinamis Akurat untuk Pemisahan Clash Murni & ZiVPN)
+-- SAVE CONFIG (Dinamis Akurat untuk Pemisahan Clash Murni, ZiVPN, Q-SSH & SlowDNS)
 function action_set_config()
     local http = require "luci.http"
     local uci = require("luci.model.uci").cursor()
@@ -188,11 +206,12 @@ function action_set_config()
     local backend = http.formvalue("backend")
     local clash_profile = http.formvalue("clash_profile")
     local qssh_inject_mode = http.formvalue("qssh_inject_mode")
+    local slowdns_mode = http.formvalue("slowdns_mode")
 
     if mode then
         uci:set("qtun", "main", "mode", mode)
         
-        if mode == "clash" or mode == "zivpn" or mode == "q-ssh" then
+        if mode == "clash" or mode == "zivpn" or mode == "q-ssh" or mode == "slowdns" then
             uci:delete("qtun", "main", "backend")
         else
             if backend then
@@ -206,11 +225,16 @@ function action_set_config()
         uci:set("qtun", "main", "qssh_inject_mode", qssh_inject_mode)
     end
 
+    -- Murni simpan pilihan sub-mode slowdns ke UCI /etc/config/qtun
+    if slowdns_mode and slowdns_mode ~= "" then
+        uci:set("qtun", "main", "slowdns_mode", slowdns_mode)
+    end
+
     if enabled then
         uci:set("qtun", "main", "enabled", enabled)
     end
 
-    if backend and mode ~= "clash" and mode ~= "zivpn" and mode ~= "q-ssh" then
+    if backend and mode ~= "clash" and mode ~= "zivpn" and mode ~= "q-ssh" and mode ~= "slowdns" then
         uci:set("qtun", "main", "backend", backend)
     end
 
@@ -528,20 +552,28 @@ function action_clash_profile_delete()
 end
 
 -- =========================================================
--- PERBAIKAN UTAMA: PETAKAN LOG Q-SSH KE VARIABEL CORE
--- Dipanggil AJAX dari log.htm untuk render isi data.core
+-- PETAKAN LOG CORE PER MODE UNTUK AJAX log.htm
 -- =========================================================
 function action_get_log()
     local fs = require "nixio.fs"
     local uci = require("luci.model.uci").cursor()
 
     local mode = uci:get("qtun", "main", "mode") or "zivpn"
+    local slowdns_mode = uci:get("qtun", "main", "slowdns_mode") or "qssh"
 
     local core_log = "Belum ada log Core."
 
     if mode == "q-ssh" then
         core_log = fs.readfile("/etc/qtun/run/q-ssh.log")
             or "Belum ada log Core."
+    elseif mode == "slowdns" then
+        local sd_log = fs.readfile("/etc/qtun/run/slowdns.log") or ""
+        local cl_file = (slowdns_mode == "qssh") and "/etc/qtun/run/q-ssh.log" or "/etc/qtun/run/xray.log"
+        local cl_log = fs.readfile(cl_file) or ""
+
+        if sd_log ~= "" or cl_log ~= "" then
+            core_log = "=== [ q-slows ] ===\n" .. sd_log .. "\n=== [ " .. slowdns_mode .. " ] ===\n" .. cl_log
+        end
     elseif mode == "zivpn" then
         core_log = fs.readfile("/etc/qtun/run/zivpn.log")
             or "Belum ada log Core."
@@ -556,7 +588,7 @@ function action_get_log()
     local data = {
         process = fs.readfile("/etc/qtun/run/qtun_live.log")
             or "Belum ada log proses.",
-        core = core_log, -- Akan otomatis ditangkap Javascript data.core bawaan log.htm
+        core = core_log,
         clash = fs.readfile("/etc/qtun/run/clash.log")
             or "Belum ada log Clash."
     }
