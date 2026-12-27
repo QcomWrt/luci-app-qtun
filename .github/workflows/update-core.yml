@@ -20,16 +20,16 @@ jobs:
 
       - name: Unduh release terbaru
         env:
-          QS_READ_TOKEN: ${{ secrets.CORE_READ_TOKEN }}
+          GH_TOKEN: ${{ secrets.CORE_READ_TOKEN }}
         run: |
           set -euo pipefail
-          QS=$(GH_TOKEN="$QS_READ_TOKEN" gh release view -R QcomWrt/q-slows --json tagName -q .tagName)
+          QS=$(gh release view -R QcomWrt/q-slows --json tagName -q .tagName)
           QW=$(gh release view -R QcomWrt/Q-SSH-WORKER --json tagName -q .tagName)
           echo "QS=$QS" >> "$GITHUB_ENV"
           echo "QW=$QW" >> "$GITHUB_ENV"
 
           mkdir -p dl/qslows dl/qssh
-          GH_TOKEN="$QS_READ_TOKEN" gh release download "$QS" -R QcomWrt/q-slows -D dl/qslows \
+          gh release download "$QS" -R QcomWrt/q-slows -D dl/qslows \
             -p 'q-slows-linux-*' -p SHA256SUMS
           gh release download "$QW" -R QcomWrt/Q-SSH-WORKER -D dl/qssh \
             -p 'Q-SSH-WORKER-linux-*' -p SHA256SUMS
