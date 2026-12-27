@@ -1,0 +1,1 @@
+Binary core untuk luci-app-qtun. Jangan edit manual; diperbarui oleh workflow update-core
