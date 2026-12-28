@@ -2,7 +2,7 @@ name: update-core
 
 on:
   repository_dispatch:
-    types: [q-slows-release, q-ssh-worker-release]
+    types: [q-slows-release]
   workflow_dispatch:
 
 permissions:
@@ -18,27 +18,23 @@ jobs:
           path: core
           token: ${{ secrets.CORE_PUSH_TOKEN }}
 
-      - name: Unduh release terbaru
+      - name: Unduh release q-slows terbaru
         env:
           GH_TOKEN: ${{ secrets.CORE_READ_TOKEN }}
         run: |
           set -euo pipefail
-          QS=$(gh release view -R QcomWrt/q-slows --json tagName -q .tagName)
-          QW=$(gh release view -R QcomWrt/Q-SSH-WORKER --json tagName -q .tagName)
+          QS=$(gh release view -R QcomWrt/q-slows --json tagName -q .tagName) || {
+            echo "Belum ada release published di q-slows"; exit 1; }
           echo "QS=$QS" >> "$GITHUB_ENV"
-          echo "QW=$QW" >> "$GITHUB_ENV"
 
-          mkdir -p dl/qslows dl/qssh
+          mkdir -p dl/qslows
           gh release download "$QS" -R QcomWrt/q-slows -D dl/qslows \
             -p 'q-slows-linux-*' -p SHA256SUMS
-          gh release download "$QW" -R QcomWrt/Q-SSH-WORKER -D dl/qssh \
-            -p 'Q-SSH-WORKER-linux-*' -p SHA256SUMS
 
       - name: Verifikasi checksum
         run: |
           set -euo pipefail
           (cd dl/qslows && sha256sum -c SHA256SUMS)
-          (cd dl/qssh && sha256sum -c SHA256SUMS)
 
       - name: Hapus core lama, salin yang baru
         run: |
@@ -46,10 +42,8 @@ jobs:
           cd core
           find . -mindepth 1 -maxdepth 1 ! -name .git ! -name README.md -exec rm -rf {} +
           cp ../dl/qslows/q-slows-linux-* .
-          cp ../dl/qssh/Q-SSH-WORKER-linux-* .
           cp ../dl/qslows/SHA256SUMS SHA256SUMS.q-slows
-          cp ../dl/qssh/SHA256SUMS SHA256SUMS.q-ssh-worker
-          printf 'q-slows %s\nQ-SSH-WORKER %s\n' "$QS" "$QW" > VERSIONS
+          printf 'q-slows %s\n' "$QS" > VERSIONS
 
       - name: Commit dan push
         working-directory: core
@@ -62,5 +56,5 @@ jobs:
             echo "Tidak ada perubahan."
             exit 0
           fi
-          git commit -m "core: q-slows ${QS}, Q-SSH-WORKER ${QW}"
+          git commit -m "core: q-slows ${QS}"
           git push
