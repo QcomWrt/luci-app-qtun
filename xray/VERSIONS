@@ -1,0 +1,5 @@
+xray-onering 25.10.15
+sumber: https://github.com/dharak36/xray-onering/commit/fe7a5477a0be6ac32b76f29da39cd6c6f15126e1
+path amd64: xray.linux.amd64.64bit
+path arm64: xray.linux.arm64.64bit
+path armv7: xray.linux.armhf.32bit
