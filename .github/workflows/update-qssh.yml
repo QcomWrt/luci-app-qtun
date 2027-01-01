@@ -1,0 +1,64 @@
+name: update-qssh
+
+on:
+  repository_dispatch:
+    types: [q-ssh-worker-release]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: core-branch
+  cancel-in-progress: false
+
+jobs:
+  sync-qssh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: core
+          path: core
+          token: ${{ secrets.CORE_PUSH_TOKEN }}
+
+      - name: Unduh release Q-SSH-WORKER terbaru
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          QW=$(gh release view -R QcomWrt/Q-SSH-WORKER --json tagName -q .tagName) || {
+            echo "Belum ada release published di Q-SSH-WORKER"; exit 1; }
+          echo "QW=$QW" >> "$GITHUB_ENV"
+          mkdir -p dl/qssh
+          gh release download "$QW" -R QcomWrt/Q-SSH-WORKER -D dl/qssh \
+            -p 'Q-SSH-WORKER-linux-*' -p SHA256SUMS
+
+      - name: Verifikasi checksum
+        run: |
+          set -euo pipefail
+          (cd dl/qssh && sha256sum -c SHA256SUMS)
+
+      - name: Ganti isi folder q-ssh-worker di core
+        run: |
+          set -euo pipefail
+          cd core
+          rm -rf q-ssh-worker
+          mkdir -p q-ssh-worker
+          cp ../dl/qssh/Q-SSH-WORKER-linux-* q-ssh-worker/
+          cp ../dl/qssh/SHA256SUMS q-ssh-worker/SHA256SUMS
+          printf 'Q-SSH-WORKER %s\n' "$QW" > q-ssh-worker/VERSIONS
+
+      - name: Commit dan push
+        working-directory: core
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add q-ssh-worker
+          if git diff --cached --quiet; then
+            echo "Tidak ada perubahan."
+            exit 0
+          fi
+          git commit -m "core: Q-SSH-WORKER ${QW}"
+          git push

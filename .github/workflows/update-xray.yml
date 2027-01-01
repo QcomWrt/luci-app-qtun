@@ -1,0 +1,111 @@
+name: update-xray
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versi xray (contoh: 25.10.15), hanya untuk catatan di VERSIONS'
+        required: true
+        type: string
+      commit:
+        description: 'Commit SHA penuh di dharak36/xray-onering (40 karakter)'
+        required: true
+        type: string
+      path_amd64:
+        description: 'Path binary linux amd64 di repo itu'
+        required: true
+        default: 'xray.linux.amd64.64bit'
+        type: string
+      path_arm64:
+        description: 'Path binary linux arm64 di repo itu'
+        required: true
+        default: 'xray.linux.arm64.64bit'
+        type: string
+      path_armv7:
+        description: 'Path binary linux armv7 di repo itu'
+        required: true
+        default: 'xray.linux.armhf.32bit'
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: core-branch
+  cancel-in-progress: false
+
+jobs:
+  sync-xray:
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ inputs.version }}
+      COMMIT: ${{ inputs.commit }}
+      PATH_AMD64: ${{ inputs.path_amd64 }}
+      PATH_ARM64: ${{ inputs.path_arm64 }}
+      PATH_ARMV7: ${{ inputs.path_armv7 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: core
+          path: core
+          token: ${{ secrets.CORE_PUSH_TOKEN }}
+
+      - name: Validasi input
+        run: |
+          set -euo pipefail
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "Commit harus SHA penuh 40 karakter"; exit 1; }
+          [[ "$VERSION" =~ ^[0-9A-Za-z._-]+$ ]] || { echo "Versi tidak valid: $VERSION"; exit 1; }
+
+      - name: Unduh binary dari commit
+        run: |
+          set -euo pipefail
+          mkdir -p stage
+          BASE="https://raw.githubusercontent.com/dharak36/xray-onering/$COMMIT"
+          for pair in "$PATH_AMD64:amd64" "$PATH_ARM64:arm64" "$PATH_ARMV7:armv7"; do
+            src=${pair%%:*}
+            arch=${pair##*:}
+            curl -fsSL "$BASE/$src" -o "stage/xray-linux-$arch"
+            chmod +x "stage/xray-linux-$arch"
+            file "stage/xray-linux-$arch"
+
+            machine=$(readelf -h "stage/xray-linux-$arch" | awk -F: '/Machine/{print $2}' | xargs)
+            echo "$arch: $machine"
+            case "$arch:$machine" in
+              amd64:"Advanced Micro Devices X86-64") ;;
+              arm64:"AArch64") ;;
+              armv7:"ARM") ;;
+              *) echo "Arsitektur tidak cocok untuk $arch: $machine"; exit 1 ;;
+            esac
+          done
+          (cd stage && sha256sum xray-linux-* > SHA256SUMS)
+          cat stage/SHA256SUMS
+
+      - name: Ganti isi folder xray di core
+        run: |
+          set -euo pipefail
+          cd core
+          rm -rf xray
+          mkdir -p xray
+          cp ../stage/xray-linux-* xray/
+          cp ../stage/SHA256SUMS xray/SHA256SUMS
+          {
+            echo "xray-onering $VERSION"
+            echo "sumber: https://github.com/dharak36/xray-onering/commit/$COMMIT"
+            echo "path amd64: $PATH_AMD64"
+            echo "path arm64: $PATH_ARM64"
+            echo "path armv7: $PATH_ARMV7"
+          } > xray/VERSIONS
+
+      - name: Commit dan push
+        working-directory: core
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Tidak ada perubahan."
+            exit 0
+          fi
+          git commit -m "core: xray-onering $VERSION (${COMMIT:0:7})"
+          git push

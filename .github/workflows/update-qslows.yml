@@ -1,4 +1,4 @@
-name: update-core
+name: update-qslows
 
 on:
   repository_dispatch:
@@ -8,8 +8,12 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: core-branch
+  cancel-in-progress: false
+
 jobs:
-  sync-core:
+  sync-qslows:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -26,7 +30,6 @@ jobs:
           QS=$(gh release view -R QcomWrt/q-slows --json tagName -q .tagName) || {
             echo "Belum ada release published di q-slows"; exit 1; }
           echo "QS=$QS" >> "$GITHUB_ENV"
-
           mkdir -p dl/qslows
           gh release download "$QS" -R QcomWrt/q-slows -D dl/qslows \
             -p 'q-slows-linux-*' -p SHA256SUMS
@@ -40,11 +43,7 @@ jobs:
         run: |
           set -euo pipefail
           cd core
-
-          # Hapus hanya folder q-slows dan file lama di root (dari versi sebelumnya)
           rm -rf q-slows
-          rm -f q-slows-linux-* SHA256SUMS.q-slows VERSIONS
-
           mkdir -p q-slows
           cp ../dl/qslows/q-slows-linux-* q-slows/
           cp ../dl/qslows/SHA256SUMS q-slows/SHA256SUMS
@@ -56,7 +55,7 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
+          git add q-slows
           if git diff --cached --quiet; then
             echo "Tidak ada perubahan."
             exit 0
