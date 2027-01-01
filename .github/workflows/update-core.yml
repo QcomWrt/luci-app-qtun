@@ -36,14 +36,19 @@ jobs:
           set -euo pipefail
           (cd dl/qslows && sha256sum -c SHA256SUMS)
 
-      - name: Hapus core lama, salin yang baru
+      - name: Ganti isi folder q-slows di core
         run: |
           set -euo pipefail
           cd core
-          find . -mindepth 1 -maxdepth 1 ! -name .git ! -name README.md -exec rm -rf {} +
-          cp ../dl/qslows/q-slows-linux-* .
-          cp ../dl/qslows/SHA256SUMS SHA256SUMS.q-slows
-          printf 'q-slows %s\n' "$QS" > VERSIONS
+
+          # Hapus hanya folder q-slows dan file lama di root (dari versi sebelumnya)
+          rm -rf q-slows
+          rm -f q-slows-linux-* SHA256SUMS.q-slows VERSIONS
+
+          mkdir -p q-slows
+          cp ../dl/qslows/q-slows-linux-* q-slows/
+          cp ../dl/qslows/SHA256SUMS q-slows/SHA256SUMS
+          printf 'q-slows %s\n' "$QS" > q-slows/VERSIONS
 
       - name: Commit dan push
         working-directory: core
